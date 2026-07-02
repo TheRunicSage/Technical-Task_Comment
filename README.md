@@ -107,6 +107,14 @@ assume; interacted with the running app mid-verification.
   converters + a serialization regression test asserting the `Z` suffix), not discovered later.
 - Live verification caught a cosmetic bug no test covered: replies under a deleted root
   rendered an empty actions row; fixed before commit.
+- A four-angle automated review pass (reuse / simplification / efficiency / altitude) before
+  push surfaced 10 findings; 8 were applied (e.g. N-comments × 1 Hz timers → need-based
+  interval) and 2 rejected with written reasoning — one proposed "optimization" (dropping a
+  React effect dependency as a redundant refetch) would have left stale ownership flags after
+  an external localStorage reset, so it stayed.
+- An independent pre-push code review found the one real spec deviation — `ParentId` had no
+  FK constraint, so a delete/reply race could silently orphan rows — plus two untested rule
+  branches. Fixed, covered, and re-verified live (orphan insert now returns 400).
 
 **Representative prompts:** the assessment brief itself, plus: *"research on top public apps
 that have a forum-style commenting feature and then build by first having exemplars. Don't
