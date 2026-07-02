@@ -11,6 +11,43 @@ public static class CommentEndpoints
         group.MapPost("/", AddComment);
         group.MapPut("/{id:guid}", EditComment);
         group.MapDelete("/{id:guid}", DeleteComment);
+        group.MapGet("/stream", StreamChanges);
+    }
+
+    private static async Task StreamChanges(
+        HttpResponse response, CommentsChanged changes, CancellationToken ct)
+    {
+        response.Headers.ContentType = "text/event-stream";
+        response.Headers.CacheControl = "no-cache";
+        var (reader, subscription) = changes.Subscribe();
+        using (subscription)
+        {
+            try
+            {
+                await response.WriteAsync(": connected\n\n", ct);
+                await response.Body.FlushAsync(ct);
+                while (true)
+                {
+                    var tick = reader.WaitToReadAsync(ct).AsTask();
+                    var completed = await Task.WhenAny(tick, Task.Delay(TimeSpan.FromSeconds(15), ct));
+                    if (completed == tick && await tick)
+                    {
+                        reader.TryRead(out _);
+                        await response.WriteAsync("event: changed\ndata: 1\n\n", ct);
+                    }
+                    else
+                    {
+                        // proxies drop idle connections; a comment line keeps them open
+                        await response.WriteAsync(": keep-alive\n\n", ct);
+                    }
+                    await response.Body.FlushAsync(ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // client went away — normal end of stream
+            }
+        }
     }
 
     private static async Task<IResult> GetComments(HttpRequest http, CommentsDb db, TimeProvider clock)
@@ -32,7 +69,8 @@ public static class CommentEndpoints
     }
 
     private static async Task<IResult> AddComment(
-        CreateCommentRequest req, HttpRequest http, CommentsDb db, TimeProvider clock)
+        CreateCommentRequest req, HttpRequest http, CommentsDb db, TimeProvider clock,
+        CommentsChanged changes)
     {
         if (!TryGetToken(http, out var token))
             return Problem(400, "validation", "Missing or invalid X-Author-Token header.");
@@ -59,12 +97,14 @@ public static class CommentEndpoints
         };
         db.Comments.Add(comment);
         await db.SaveChangesAsync();
+        changes.Publish();
         var replies = comment.ParentId is null ? new List<CommentDto>() : null;
         return Results.Created($"/api/comments/{comment.Id}", ToDto(comment, token, replies));
     }
 
     private static async Task<IResult> EditComment(
-        Guid id, UpdateCommentRequest req, HttpRequest http, CommentsDb db, TimeProvider clock)
+        Guid id, UpdateCommentRequest req, HttpRequest http, CommentsDb db, TimeProvider clock,
+        CommentsChanged changes)
     {
         if (!TryGetToken(http, out var token))
             return Problem(400, "validation", "Missing or invalid X-Author-Token header.");
@@ -84,11 +124,12 @@ public static class CommentEndpoints
         comment.Content = content;
         comment.EditedUtc = now;
         await db.SaveChangesAsync();
+        changes.Publish();
         return Results.Ok(ToDto(comment, token, null));
     }
 
     private static async Task<IResult> DeleteComment(
-        Guid id, HttpRequest http, CommentsDb db, TimeProvider clock)
+        Guid id, HttpRequest http, CommentsDb db, TimeProvider clock, CommentsChanged changes)
     {
         if (!TryGetToken(http, out var token))
             return Problem(400, "validation", "Missing or invalid X-Author-Token header.");
@@ -108,6 +149,7 @@ public static class CommentEndpoints
         if (hasReplies) comment.IsDeleted = true;
         else db.Comments.Remove(comment);
         await db.SaveChangesAsync();
+        changes.Publish();
         return Results.NoContent();
     }
 

@@ -305,6 +305,25 @@ public class CommentsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Stream_EmitsChangedEventWhenCommentPosted()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/comments/stream");
+        var res = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        Assert.Equal("text/event-stream", res.Content.Headers.ContentType!.MediaType);
+
+        using var reader = new StreamReader(await res.Content.ReadAsStreamAsync(cts.Token));
+        await Post("Alice", "trigger the stream", Alice);
+
+        var sawChanged = false;
+        while (await reader.ReadLineAsync(cts.Token) is string line)
+        {
+            if (line == "event: changed") { sawChanged = true; break; }
+        }
+        Assert.True(sawChanged);
+    }
+
+    [Fact]
     public async Task Put_SoftDeletedComment_Returns404()
     {
         var root = await Post("Alice", "parent", Alice);

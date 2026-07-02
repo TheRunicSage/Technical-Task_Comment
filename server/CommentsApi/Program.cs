@@ -5,6 +5,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<CommentsDb>(o => o.UseSqlite("Data Source=comments.db"));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<CommentsChanged>();
 
 var app = builder.Build();
 
