@@ -1,0 +1,15 @@
+# .NET
+bin/
+obj/
+*.user
+
+# Node
+node_modules/
+dist/
+
+# Local data & env
+*.db
+*.db-*
+.env
+.vs/
+.idea/
