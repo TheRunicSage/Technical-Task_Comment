@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { addComment, fetchComments, type CommentDto } from '../api'
+import { playDing } from '../sound'
 import { getCurrentUser, setCurrentUser, type CurrentUser } from '../user'
 import CommentForm from './CommentForm'
 import CommentItem from './CommentItem'
@@ -10,6 +11,8 @@ export default function CommentSection() {
   const [comments, setComments] = useState<CommentDto[]>([])
   const [serverOffset, setServerOffset] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [toast, setToast] = useState<string | null>(null)
+  const knownIdsRef = useRef<Set<string> | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -18,6 +21,24 @@ export default function CommentSection() {
       // countdowns run on the server's clock, not the visitor's — remember the gap
       setServerOffset(Date.parse(res.serverNowUtc) - Date.now())
       setStatus('ready')
+
+      // anything we haven't seen before that isn't ours gets announced
+      const all = res.comments.flatMap((c) => [c, ...(c.replies ?? [])])
+      const prev = knownIdsRef.current
+      knownIdsRef.current = new Set(all.map((c) => c.id))
+      if (prev) {
+        const newcomers = all.filter((c) => !prev.has(c.id) && !c.isMine && !c.isDeleted)
+        if (newcomers.length > 0) {
+          setToast(
+            newcomers.length === 1
+              ? `${newcomers[0].authorName} commented`
+              : `${newcomers[0].authorName} and ${newcomers.length - 1} other${
+                  newcomers.length > 2 ? 's' : ''
+                } commented`,
+          )
+          playDing()
+        }
+      }
     } catch {
       setStatus('error')
     }
@@ -26,6 +47,59 @@ export default function CommentSection() {
   useEffect(() => {
     load()
   }, [load, user])
+
+  useEffect(() => {
+    let source: EventSource | null = null
+    let retryTimer: number | undefined
+    let lastEvent = Date.now()
+    let disposed = false
+
+    const connect = () => {
+      if (disposed) return
+      source?.close()
+      lastEvent = Date.now()
+      source = new EventSource('/api/comments/stream')
+      // refetch on every (re)connect — catches anything posted while we were offline
+      source.addEventListener('open', () => {
+        lastEvent = Date.now()
+        void load()
+      })
+      source.addEventListener('changed', () => {
+        lastEvent = Date.now()
+        void load()
+      })
+      source.addEventListener('ping', () => {
+        lastEvent = Date.now()
+      })
+      source.addEventListener('error', () => {
+        // the browser retries CONNECTING errors itself, but a proxy error page
+        // closes the stream for good — resurrect it ourselves
+        if (source?.readyState === EventSource.CLOSED) {
+          retryTimer = window.setTimeout(connect, 3000)
+        }
+      })
+    }
+    connect()
+
+    // a dead backend behind a proxy can leave the stream silently open with no
+    // error event at all — if pings stop arriving, the connection is a zombie
+    const watchdog = window.setInterval(() => {
+      if (Date.now() - lastEvent > 35000) connect()
+    }, 5000)
+
+    return () => {
+      disposed = true
+      window.clearTimeout(retryTimer)
+      window.clearInterval(watchdog)
+      source?.close()
+    }
+  }, [load])
+
+  useEffect(() => {
+    if (!toast) return
+    const id = window.setTimeout(() => setToast(null), 4000)
+    return () => window.clearTimeout(id)
+  }, [toast])
 
   const count = comments.reduce(
     (n, c) => n + (c.isDeleted ? 0 : 1) + (c.replies?.filter((r) => !r.isDeleted).length ?? 0),
@@ -58,6 +132,11 @@ export default function CommentSection() {
       {comments.map((c) => (
         <CommentItem key={c.id} comment={c} user={user} serverOffset={serverOffset} onChanged={load} />
       ))}
+      {toast && (
+        <div className="toast" onClick={() => setToast(null)}>
+          {toast}
+        </div>
+      )}
     </section>
   )
 }

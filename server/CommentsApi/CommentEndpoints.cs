@@ -37,8 +37,9 @@ public static class CommentEndpoints
                     }
                     else
                     {
-                        // proxies drop idle connections; a comment line keeps them open
-                        await response.WriteAsync(": keep-alive\n\n", ct);
+                        // a real event, not a comment line: keeps proxies from dropping the
+                        // connection AND lets the client notice when the stream has gone dead
+                        await response.WriteAsync("event: ping\ndata: 1\n\n", ct);
                     }
                     await response.Body.FlushAsync(ct);
                 }
