@@ -178,4 +178,115 @@ public class CommentsApiTests : IDisposable
         var raw = await _client.GetStringAsync("/api/comments");
         Assert.Contains("\"createdUtc\":\"2026-07-02T12:00:00Z\"", raw);
     }
+
+    [Fact]
+    public async Task Put_WithinWindow_UpdatesContentAndMarksEdited()
+    {
+        var c = await Post("Alice", "tpyo", Alice);
+        _factory.Clock.Advance(TimeSpan.FromMinutes(1));
+        var res = await Put(c.Id, "typo fixed", Alice);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var listed = (await Get(Alice)).Comments[0];
+        Assert.Equal("typo fixed", listed.Content);
+        Assert.NotNull(listed.EditedUtc);
+    }
+
+    [Fact]
+    public async Task Put_AtExactlyFiveMinutes_Succeeds()
+    {
+        var c = await Post("Alice", "boundary", Alice);
+        _factory.Clock.Advance(TimeSpan.FromMinutes(5));
+        var res = await Put(c.Id, "still allowed", Alice);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Put_AfterWindow_Returns403WindowExpired()
+    {
+        var c = await Post("Alice", "too late", Alice);
+        _factory.Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
+        var res = await Put(c.Id, "nope", Alice);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Equal("window_expired", await ErrorCode(res));
+    }
+
+    [Fact]
+    public async Task Put_WrongToken_Returns403NotOwner()
+    {
+        var c = await Post("Alice", "hers", Alice);
+        var res = await Put(c.Id, "hijack", Bob);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Equal("not_owner", await ErrorCode(res));
+    }
+
+    [Fact]
+    public async Task Put_UnknownId_Returns404()
+    {
+        var res = await Put(Guid.NewGuid(), "ghost", Alice);
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Put_EmptyContent_Returns400()
+    {
+        var c = await Post("Alice", "valid", Alice);
+        var res = await Put(c.Id, "   ", Alice);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithoutReplies_RemovesCommentEntirely()
+    {
+        var c = await Post("Alice", "gone soon", Alice);
+        var res = await Delete(c.Id, Alice);
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+        Assert.Empty((await Get()).Comments);
+    }
+
+    [Fact]
+    public async Task Delete_WithReplies_LeavesPlaceholderAndKeepsReplies()
+    {
+        var root = await Post("Alice", "parent", Alice);
+        await Post("Bob", "child", Bob, root.Id);
+        var res = await Delete(root.Id, Alice);
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+
+        var listed = (await Get()).Comments;
+        Assert.Single(listed);
+        Assert.True(listed[0].IsDeleted);
+        Assert.Equal("", listed[0].AuthorName);
+        Assert.Equal("", listed[0].Content);
+        Assert.Single(listed[0].Replies!);
+        Assert.Equal("child", listed[0].Replies![0].Content);
+    }
+
+    [Fact]
+    public async Task Delete_AfterWindow_Returns403WindowExpired()
+    {
+        var c = await Post("Alice", "expired", Alice);
+        _factory.Clock.Advance(TimeSpan.FromMinutes(6));
+        var res = await Delete(c.Id, Alice);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Equal("window_expired", await ErrorCode(res));
+    }
+
+    [Fact]
+    public async Task Delete_WrongToken_Returns403NotOwner()
+    {
+        var c = await Post("Alice", "hers", Alice);
+        var res = await Delete(c.Id, Bob);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Equal("not_owner", await ErrorCode(res));
+    }
+
+    [Fact]
+    public async Task Put_SoftDeletedComment_Returns404()
+    {
+        var root = await Post("Alice", "parent", Alice);
+        await Post("Bob", "child", Bob, root.Id);
+        await Delete(root.Id, Alice);
+        var res = await Put(root.Id, "resurrect", Alice);
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
 }

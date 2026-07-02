@@ -9,6 +9,8 @@ public static class CommentEndpoints
         var group = app.MapGroup("/api/comments");
         group.MapGet("/", GetComments);
         group.MapPost("/", AddComment);
+        group.MapPut("/{id:guid}", EditComment);
+        group.MapDelete("/{id:guid}", DeleteComment);
     }
 
     private static async Task<IResult> GetComments(HttpRequest http, CommentsDb db, TimeProvider clock)
@@ -61,6 +63,50 @@ public static class CommentEndpoints
         await db.SaveChangesAsync();
         var replies = comment.ParentId is null ? new List<CommentDto>() : null;
         return Results.Created($"/api/comments/{comment.Id}", ToDto(comment, token, replies));
+    }
+
+    private static async Task<IResult> EditComment(
+        Guid id, UpdateCommentRequest req, HttpRequest http, CommentsDb db, TimeProvider clock)
+    {
+        if (!TryGetToken(http, out var token))
+            return Problem(400, "validation", "Missing or invalid X-Author-Token header.");
+        if (CommentRules.NormalizeContent(req.Content, out var content) is string contentError)
+            return Problem(400, "validation", contentError);
+
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == id);
+        if (comment is null || comment.IsDeleted)
+            return Problem(404, "not_found", "Comment not found.");
+        if (comment.AuthorToken != token)
+            return Problem(403, "not_owner", "You can only edit your own comments.");
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (!CommentRules.CanModify(comment.CreatedUtc, now))
+            return Problem(403, "window_expired", "The 5-minute edit window has passed.");
+
+        comment.Content = content;
+        comment.EditedUtc = now;
+        await db.SaveChangesAsync();
+        return Results.Ok(ToDto(comment, token, null));
+    }
+
+    private static async Task<IResult> DeleteComment(
+        Guid id, HttpRequest http, CommentsDb db, TimeProvider clock)
+    {
+        if (!TryGetToken(http, out var token))
+            return Problem(400, "validation", "Missing or invalid X-Author-Token header.");
+
+        var comment = await db.Comments.FirstOrDefaultAsync(c => c.Id == id);
+        if (comment is null || comment.IsDeleted)
+            return Problem(404, "not_found", "Comment not found.");
+        if (comment.AuthorToken != token)
+            return Problem(403, "not_owner", "You can only delete your own comments.");
+        if (!CommentRules.CanModify(comment.CreatedUtc, clock.GetUtcNow().UtcDateTime))
+            return Problem(403, "window_expired", "The 5-minute delete window has passed.");
+
+        var hasReplies = await db.Comments.AnyAsync(c => c.ParentId == id);
+        if (hasReplies) comment.IsDeleted = true;
+        else db.Comments.Remove(comment);
+        await db.SaveChangesAsync();
+        return Results.NoContent();
     }
 
     internal static CommentDto ToDto(Comment c, Guid? viewer, List<CommentDto>? replies) =>
