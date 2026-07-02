@@ -43,11 +43,9 @@ public static class CommentEndpoints
 
         if (req.ParentId is Guid parentId)
         {
-            var parent = await db.Comments.FirstOrDefaultAsync(c => c.Id == parentId);
-            if (parent is null || parent.IsDeleted)
-                return Problem(400, "validation", "Parent comment does not exist.");
-            if (parent.ParentId is not null)
-                return Problem(400, "validation", "Replies can only target top-level comments.");
+            var parent = await db.Comments.AsNoTracking().FirstOrDefaultAsync(c => c.Id == parentId);
+            if (CommentRules.ValidateParent(parent) is string parentError)
+                return Problem(400, "validation", parentError);
         }
 
         var comment = new Comment
@@ -80,7 +78,8 @@ public static class CommentEndpoints
             return Problem(403, "not_owner", "You can only edit your own comments.");
         var now = clock.GetUtcNow().UtcDateTime;
         if (!CommentRules.CanModify(comment.CreatedUtc, now))
-            return Problem(403, "window_expired", "The 5-minute edit window has passed.");
+            return Problem(403, "window_expired",
+                $"The {CommentRules.EditWindow.TotalMinutes}-minute edit window has passed.");
 
         comment.Content = content;
         comment.EditedUtc = now;
@@ -100,25 +99,26 @@ public static class CommentEndpoints
         if (comment.AuthorToken != token)
             return Problem(403, "not_owner", "You can only delete your own comments.");
         if (!CommentRules.CanModify(comment.CreatedUtc, clock.GetUtcNow().UtcDateTime))
-            return Problem(403, "window_expired", "The 5-minute delete window has passed.");
+            return Problem(403, "window_expired",
+                $"The {CommentRules.EditWindow.TotalMinutes}-minute delete window has passed.");
 
-        var hasReplies = await db.Comments.AnyAsync(c => c.ParentId == id);
+        var hasReplies = comment.ParentId is null && await db.Comments.AnyAsync(c => c.ParentId == id);
         if (hasReplies) comment.IsDeleted = true;
         else db.Comments.Remove(comment);
         await db.SaveChangesAsync();
         return Results.NoContent();
     }
 
-    internal static CommentDto ToDto(Comment c, Guid? viewer, List<CommentDto>? replies) =>
+    private static CommentDto ToDto(Comment c, Guid? viewer, List<CommentDto>? replies) =>
         c.IsDeleted
             ? new CommentDto(c.Id, "", "", c.CreatedUtc, null, true, false, replies)
             : new CommentDto(c.Id, c.AuthorName, c.Content, c.CreatedUtc, c.EditedUtc, false,
                 viewer == c.AuthorToken, replies);
 
-    internal static bool TryGetToken(HttpRequest http, out Guid token)
+    private static bool TryGetToken(HttpRequest http, out Guid token)
         => Guid.TryParse(http.Headers["X-Author-Token"], out token);
 
-    internal static IResult Problem(int status, string code, string detail) =>
+    private static IResult Problem(int status, string code, string detail) =>
         Results.Problem(statusCode: status, detail: detail,
             extensions: new Dictionary<string, object?> { ["code"] = code });
 }

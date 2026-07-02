@@ -17,6 +17,13 @@ public static class CommentRules
         return null;
     }
 
+    public static string? ValidateParent(Comment? parent)
+    {
+        if (parent is null || parent.IsDeleted) return "Parent comment does not exist.";
+        if (parent.ParentId is not null) return "Replies can only target top-level comments.";
+        return null;
+    }
+
     public static string? NormalizeName(string? raw, out string name)
     {
         name = (raw ?? "").Trim();

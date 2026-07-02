@@ -28,7 +28,11 @@ function avatarColor(name: string): string {
 export default function CommentItem({ comment, user, serverOffset, onChanged, thread }: Props) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reply'>('view')
   const [actionError, setActionError] = useState<string | null>(null)
-  const nowMs = useNow(1000)
+  const countdownActive =
+    comment.isMine &&
+    !comment.isDeleted &&
+    Date.parse(comment.createdUtc) + EDIT_WINDOW_MS - (Date.now() + serverOffset) > 0
+  const nowMs = useNow(countdownActive ? 1000 : 60000)
 
   const serverNowMs = nowMs + serverOffset
   const remainingMs = Date.parse(comment.createdUtc) + EDIT_WINDOW_MS - serverNowMs
@@ -84,7 +88,7 @@ export default function CommentItem({ comment, user, serverOffset, onChanged, th
             </p>
           )}
           {actionError && <p className="form-error">{actionError}</p>}
-          {mode !== 'edit' && !comment.isDeleted && (canReply || canModify) && (
+          {mode !== 'edit' && (canReply || canModify) && (
             <p className="comment-actions">
               {canReply && (
                 <button

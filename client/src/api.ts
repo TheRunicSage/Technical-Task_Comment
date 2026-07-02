@@ -14,29 +14,18 @@ export interface CommentsResponse {
   comments: CommentDto[]
 }
 
-export class ApiError extends Error {
-  status: number
-  code: string
-
-  constructor(status: number, code: string, message: string) {
-    super(message)
-    this.status = status
-    this.code = code
-  }
-}
+export class ApiError extends Error {}
 
 async function ensureOk(res: Response): Promise<void> {
   if (res.ok) return
-  let code = 'unknown'
   let detail = `Request failed (${res.status}).`
   try {
     const body = await res.json()
-    if (typeof body.code === 'string') code = body.code
     if (typeof body.detail === 'string') detail = body.detail
   } catch {
-    // non-JSON error body; keep defaults
+    // non-JSON error body; keep default
   }
-  throw new ApiError(res.status, code, detail)
+  throw new ApiError(detail)
 }
 
 export async function fetchComments(token?: string): Promise<CommentsResponse> {

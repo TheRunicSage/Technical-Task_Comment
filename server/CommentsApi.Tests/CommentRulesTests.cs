@@ -1,5 +1,3 @@
-using CommentsApi;
-
 namespace CommentsApi.Tests;
 
 public class CommentRulesTests
