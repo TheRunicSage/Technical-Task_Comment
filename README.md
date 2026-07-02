@@ -38,6 +38,8 @@ dotnet test
 - **Validation** — non-empty and under 1000 chars (999 max — the brief's strict wording; name ≤100), enforced in the form *and* the API
 - **No real auth** — "enter your name" flow; a client-generated UUID token accompanies writes
   so only the author's browser can edit/delete their comments
+- **Live updates** — new comments from others appear without refresh (SSE + EventSource),
+  with a toast and a soft notification ding; own actions stay silent
 
 ## Design decisions & tradeoffs
 
@@ -53,6 +55,7 @@ dotnet test
 | Mutations | Refetch after write, no optimistic UI | Correctness over perceived latency at this scale |
 | XSS stance | React's default escaping; content is plain text | No HTML rendering of user input anywhere |
 | Timestamps | UTC value converters + `Z`-suffix serialization test | SQLite round-trips `DateTime` as `Kind=Unspecified`; without the converter, browsers would parse timestamps as local time (a classic subtle bug — regression-tested) |
+| Live updates | SSE over SignalR | Push here is one-way (mutations already use HTTP); SignalR earns its keep when the client talks back over the socket. Events carry no payload — they mean "refetch", so `GET /api/comments` stays the single data path. In-memory broadcaster = single server (scale-out note below) |
 
 ## Exemplar research (done before any code)
 
@@ -70,7 +73,8 @@ dotnet test
 - EF Core migrations instead of `EnsureCreated`
 - Optimistic updates with rollback, instead of refetch-after-write
 - Pagination / "load more" (currently loads all comments)
-- Live updates (SignalR) so other users' comments appear without refresh
+- Scale-out for live updates: the SSE broadcaster is in-process; multiple servers need a
+  Redis backplane or SignalR
 - Rate limiting and content moderation hooks
 - Frontend component tests (React Testing Library) — backend got the automated budget
 - Accessibility pass: focus management when inline composers open, `aria-live` on the list
@@ -128,3 +132,11 @@ are recorded in the spec's decision log.
 **Full trail:** `docs/superpowers/specs/2026-07-02-comment-feature-design.md` (spec with
 decision log) and `docs/superpowers/plans/2026-07-02-comment-section.md` (the executed plan)
 are committed exactly as the session produced them.
+
+*Post-submission follow-up (added after the 4-hour window, kept honest here): live comment
+updates via SSE with a toast + synthesized notification sound — the top item from the
+more-time list, built through the same decision-gate workflow (spec and plan under
+`docs/superpowers/`). Verification earned its keep again: the restart drill showed that a
+dead backend behind the dev proxy leaves EventSource silently open with no error event, so
+the heartbeat became a real `ping` event with a client-side watchdog that rebuilds zombie
+connections and refetches on reconnect.*

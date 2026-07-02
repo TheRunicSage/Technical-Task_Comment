@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addComment, fetchComments, type CommentDto } from '../api'
+import { addComment, fetchComments, openCommentsStream, type CommentDto } from '../api'
 import { playDing } from '../sound'
 import { getCurrentUser, setCurrentUser, type CurrentUser } from '../user'
 import CommentForm from './CommentForm'
@@ -56,10 +56,12 @@ export default function CommentSection() {
 
     const connect = () => {
       if (disposed) return
+      window.clearTimeout(retryTimer)
       source?.close()
       lastEvent = Date.now()
-      source = new EventSource('/api/comments/stream')
-      // refetch on every (re)connect — catches anything posted while we were offline
+      source = openCommentsStream()
+      // refetch on every (re)connect — catches posts missed while offline, and on
+      // first open closes the gap between the mount fetch and the subscription
       source.addEventListener('open', () => {
         lastEvent = Date.now()
         void load()

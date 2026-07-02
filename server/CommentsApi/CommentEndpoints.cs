@@ -20,34 +20,36 @@ public static class CommentEndpoints
         response.Headers.ContentType = "text/event-stream";
         response.Headers.CacheControl = "no-cache";
         var (reader, subscription) = changes.Subscribe();
-        using (subscription)
+        using var _ = subscription;
+        try
         {
-            try
+            await response.WriteAsync(": connected\n\n", ct);
+            await response.Body.FlushAsync(ct);
+            Task<bool>? tick = null;
+            Task? heartbeat = null;
+            while (true)
             {
-                await response.WriteAsync(": connected\n\n", ct);
+                // reuse pending tasks across iterations — a fresh WaitToReadAsync each
+                // loop would pile up abandoned channel waiters on every heartbeat
+                tick ??= reader.WaitToReadAsync(ct).AsTask();
+                heartbeat ??= Task.Delay(TimeSpan.FromSeconds(15), ct);
+                var completed = await Task.WhenAny(tick, heartbeat);
+                await completed;
+                if (completed == tick) tick = null;
+                else heartbeat = null;
+                // TryRead is the real signal here; the ping doubles as a proxy keep-alive
+                // and lets the client notice when the stream has gone dead
+                await response.WriteAsync(
+                    reader.TryRead(out var __)
+                        ? "event: changed\ndata: 1\n\n"
+                        : "event: ping\ndata: 1\n\n",
+                    ct);
                 await response.Body.FlushAsync(ct);
-                while (true)
-                {
-                    var tick = reader.WaitToReadAsync(ct).AsTask();
-                    var completed = await Task.WhenAny(tick, Task.Delay(TimeSpan.FromSeconds(15), ct));
-                    if (completed == tick && await tick)
-                    {
-                        reader.TryRead(out _);
-                        await response.WriteAsync("event: changed\ndata: 1\n\n", ct);
-                    }
-                    else
-                    {
-                        // a real event, not a comment line: keeps proxies from dropping the
-                        // connection AND lets the client notice when the stream has gone dead
-                        await response.WriteAsync("event: ping\ndata: 1\n\n", ct);
-                    }
-                    await response.Body.FlushAsync(ct);
-                }
             }
-            catch (OperationCanceledException)
-            {
-                // client went away — normal end of stream
-            }
+        }
+        catch (OperationCanceledException)
+        {
+            // client went away — normal end of stream
         }
     }
 

@@ -7,15 +7,18 @@ namespace CommentsApi;
 // mutations collapses into a single "go refetch" tick per subscriber.
 public class CommentsChanged
 {
+    private static readonly BoundedChannelOptions ChannelOptions = new(1)
+    {
+        FullMode = BoundedChannelFullMode.DropOldest,
+        SingleReader = true,
+    };
+
     private readonly ConcurrentDictionary<Guid, Channel<long>> _subscribers = new();
 
     public (ChannelReader<long> Reader, IDisposable Subscription) Subscribe()
     {
         var id = Guid.NewGuid();
-        var channel = Channel.CreateBounded<long>(new BoundedChannelOptions(1)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-        });
+        var channel = Channel.CreateBounded<long>(ChannelOptions);
         _subscribers[id] = channel;
         return (channel.Reader, new Subscription(this, id));
     }

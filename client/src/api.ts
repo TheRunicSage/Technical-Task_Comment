@@ -28,6 +28,10 @@ async function ensureOk(res: Response): Promise<void> {
   throw new ApiError(detail)
 }
 
+export function openCommentsStream(): EventSource {
+  return new EventSource('/api/comments/stream')
+}
+
 export async function fetchComments(token?: string): Promise<CommentsResponse> {
   const res = await fetch('/api/comments', {
     headers: token ? { 'X-Author-Token': token } : undefined,
