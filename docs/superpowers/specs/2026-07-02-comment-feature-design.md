@@ -4,7 +4,7 @@
 
 ## 1. Context
 
-Interview assessment: build a standalone commenting feature that could be embedded into a blog
+Task: build a standalone commenting feature that could be embedded into a blog
 (no blog required). Evaluated on approach and AI-tool workflow as much as on the code.
 This spec was produced through exemplar research followed by six explicit decision points,
 each resolved by the candidate before any code was written.
@@ -75,7 +75,7 @@ Errors use `application/problem+json`. Ownership credential: `X-Author-Token` he
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /api/comments` | `{ serverNowUtc, comments: [ {id, authorName, content, createdUtc, editedUtc, isDeleted, replies: [...] } ] }`. Top-level newest-first; replies oldest-first. Deleted comments appear only as placeholders (no name/content). `authorToken` never serialized. |
+| `GET /api/comments` | `{ serverNowUtc, comments: [ {id, authorName, content, createdUtc, editedUtc, isDeleted, isMine, replies: [...] } ] }`. Top-level newest-first; replies oldest-first. Optional `X-Author-Token` on GET lets the server compute `isMine` per comment (the token itself is never serialized). Deleted comments appear only as placeholders (no name/content). |
 | `POST /api/comments` | Body `{ authorName, content, parentId? }`. 201 with created comment; 400 on validation failure or non-top-level `parentId`. |
 | `PUT /api/comments/{id}` | Body `{ content }`. 200; 400 invalid; 404 unknown/deleted; 403 `not_owner`; 403 `window_expired`. |
 | `DELETE /api/comments/{id}` | Soft-delete if replies exist, hard-delete otherwise. 204; 404; 403 `not_owner` / `window_expired`. |
@@ -134,6 +134,6 @@ moderation, accessibility audit beyond basics, deployment. Each gets a line in t
 ## 14. Run plan (README will document)
 
 ```
-cd server && dotnet run          # applies EF migrations to local SQLite file on startup
+cd server/CommentsApi && dotnet run   # creates the SQLite schema on startup (EnsureCreated; migrations = production upgrade)
 cd client && npm install && npm run dev
 ```
