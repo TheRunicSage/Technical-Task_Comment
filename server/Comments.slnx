@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CommentsApi.Tests/CommentsApi.Tests.csproj" />
+  <Project Path="CommentsApi/CommentsApi.csproj" />
+</Solution>
