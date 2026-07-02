@@ -28,6 +28,8 @@ function avatarColor(name: string): string {
 export default function CommentItem({ comment, user, serverOffset, onChanged, thread }: Props) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reply'>('view')
   const [actionError, setActionError] = useState<string | null>(null)
+  // tick every second only while a countdown is actually on screen,
+  // once a minute otherwise (relative timestamps don't need more)
   const countdownActive =
     comment.isMine &&
     !comment.isDeleted &&
@@ -38,6 +40,7 @@ export default function CommentItem({ comment, user, serverOffset, onChanged, th
   const remainingMs = Date.parse(comment.createdUtc) + EDIT_WINDOW_MS - serverNowMs
   const canModify = comment.isMine && !comment.isDeleted && remainingMs > 0
   const canReply = user != null && !comment.isDeleted && !thread?.rootDeleted
+  // replying to a reply still lands in the same thread, YouTube-style
   const replyTargetId = thread?.rootId ?? comment.id
 
   async function remove() {

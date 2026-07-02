@@ -9,8 +9,8 @@ public class CommentsDb(DbContextOptions<CommentsDb> options) : DbContext(option
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        // SQLite round-trips DateTime with Kind=Unspecified; without these converters
-        // timestamps would serialize without the Z suffix and clients would parse them as local time.
+        // SQLite forgets these are UTC on the way back out. Without this fix the
+        // timestamps leave the API without a trailing Z and browsers read them as local time.
         var utc = new ValueConverter<DateTime, DateTime>(
             v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         var utcNullable = new ValueConverter<DateTime?, DateTime?>(

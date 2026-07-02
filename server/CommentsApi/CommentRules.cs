@@ -6,6 +6,8 @@ public static class CommentRules
     public const int MaxContentLength = 1000;
     public const int MaxNameLength = 100;
 
+    // Boundary is inclusive — at exactly 5:00 the edit still goes through.
+    // Anchored to creation time, so editing doesn't restart the clock.
     public static bool CanModify(DateTime createdUtc, DateTime nowUtc)
         => nowUtc <= createdUtc + EditWindow;
 
@@ -13,7 +15,8 @@ public static class CommentRules
     {
         content = (raw ?? "").Trim();
         if (content.Length == 0) return "Comment must not be empty.";
-        if (content.Length > MaxContentLength) return $"Comment must be at most {MaxContentLength} characters.";
+        // the brief says "under 1000 characters", read strictly: 999 is the last valid length
+        if (content.Length >= MaxContentLength) return $"Comment must be under {MaxContentLength} characters.";
         return null;
     }
 

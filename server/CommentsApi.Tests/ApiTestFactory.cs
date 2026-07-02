@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace CommentsApi.Tests;
 
+// Real HTTP against an in-memory SQLite db, with a clock the tests can fast-forward.
 public class ApiTestFactory : WebApplicationFactory<Program>
 {
     public FakeTimeProvider Clock { get; } =

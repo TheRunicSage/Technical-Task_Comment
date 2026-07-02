@@ -35,7 +35,7 @@ dotnet test
 - **Edit/delete own comments within 5 minutes** — server is the source of truth
   (`TimeProvider`-injected clock, tested at the exact 5:00 boundary); client mirrors it with a
   live countdown pinned to *server* time via a clock-offset from `serverNowUtc`
-- **Validation** — non-empty, ≤1000 chars (and name ≤100), enforced in the form *and* the API
+- **Validation** — non-empty and under 1000 chars (999 max — the brief's strict wording; name ≤100), enforced in the form *and* the API
 - **No real auth** — "enter your name" flow; a client-generated UUID token accompanies writes
   so only the author's browser can edit/delete their comments
 
@@ -79,7 +79,7 @@ dotnet test
 
 ## AI usage
 
-Built end-to-end with Claude Code (Fable 5), deliberately structured so every judgment call
+Built end-to-end with Claude Code, deliberately structured so every judgment call
 was mine and the model did the labor between them.
 
 **Workflow:** exemplar research first (web sweep across Disqus/SO/YouTube/Reddit + UX guides)
@@ -115,6 +115,9 @@ assume; interacted with the running app mid-verification.
 - An independent pre-push code review found the one real spec deviation — `ParentId` had no
   FK constraint, so a delete/reply race could silently orphan rows — plus two untested rule
   branches. Fixed, covered, and re-verified live (orphan insert now returns 400).
+- A final re-read of the brief before pushing caught a boundary mis-read: "under 1000
+  characters" had drifted to ≤1000 in the spec. Flipped to a strict max of 999 and updated
+  the boundary tests to pin it.
 
 **Representative prompts:** the assessment brief itself, plus: *"research on top public apps
 that have a forum-style commenting feature and then build by first having exemplars. Don't

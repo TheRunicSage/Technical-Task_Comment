@@ -102,6 +102,8 @@ public static class CommentEndpoints
             return Problem(403, "window_expired",
                 $"The {CommentRules.EditWindow.TotalMinutes}-minute delete window has passed.");
 
+        // A comment with replies keeps its slot as a "[deleted]" placeholder so the
+        // thread stays intact; childless ones (and replies) just disappear.
         var hasReplies = comment.ParentId is null && await db.Comments.AnyAsync(c => c.ParentId == id);
         if (hasReplies) comment.IsDeleted = true;
         else db.Comments.Remove(comment);

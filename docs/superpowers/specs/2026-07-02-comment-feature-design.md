@@ -61,7 +61,7 @@ Single table `Comments`:
 | `Id` | GUID PK | |
 | `ParentId` | GUID FK → Comments, nullable | must reference a **top-level** comment (400 otherwise) |
 | `AuthorName` | text, required | trimmed, ≤100 chars (brief silent on name rules; cap is a server necessity) |
-| `Content` | text, required | trimmed non-empty, ≤1000 chars |
+| `Content` | text, required | trimmed non-empty, under 1000 chars (999 max — brief's strict wording) |
 | `AuthorToken` | GUID | never returned by the API |
 | `CreatedUtc` | datetime | set by server clock |
 | `EditedUtc` | datetime, nullable | set on successful edit |
@@ -96,7 +96,7 @@ Errors use `application/problem+json`. Ownership credential: `X-Author-Token` he
 
 | Field | Client | Server |
 |---|---|---|
-| Content | disabled submit when empty/over 1000; live counter, amber near limit | trim → non-empty and ≤1000 → else 400 |
+| Content | disabled submit when empty; textarea capped at 999; live counter, amber near limit | trim → non-empty and under 1000 → else 400 |
 | Name | required at the name gate; ≤100 | trim → non-empty and ≤100 → else 400 |
 
 ## 10. Frontend structure
@@ -120,7 +120,7 @@ Errors use `application/problem+json`. Ownership credential: `X-Author-Token` he
 
 - **Domain unit tests (xUnit, faked `TimeProvider`):** window boundary at exactly 5:00,
   just-inside/just-outside, ownership mismatch, validation edges (empty, whitespace-only,
-  1000 vs 1001 chars), nesting rule (reply-to-reply rejected), soft-vs-hard delete choice.
+  999 vs 1000 chars), nesting rule (reply-to-reply rejected), soft-vs-hard delete choice.
 - **API integration tests (`WebApplicationFactory` + SQLite in-memory):** happy path per
   endpoint, 400/403/404 paths, token never leaked in GET payload.
 - Frontend: manual verification checklist; automated UI tests listed under "with more time".

@@ -15,6 +15,7 @@ export default function CommentSection() {
     try {
       const res = await fetchComments(getCurrentUser()?.token)
       setComments(res.comments)
+      // countdowns run on the server's clock, not the visitor's — remember the gap
       setServerOffset(Date.parse(res.serverNowUtc) - Date.now())
       setStatus('ready')
     } catch {

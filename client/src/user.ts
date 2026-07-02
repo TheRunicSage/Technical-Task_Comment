@@ -19,6 +19,7 @@ export function getCurrentUser(): CurrentUser | null {
 }
 
 export function setCurrentUser(name: string): CurrentUser {
+  // changing your name keeps the same token, so you still own your older comments
   const user: CurrentUser = { name, token: getCurrentUser()?.token ?? crypto.randomUUID() }
   localStorage.setItem(KEY, JSON.stringify(user))
   return user

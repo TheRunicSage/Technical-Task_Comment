@@ -136,9 +136,9 @@ public class CommentsApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Post_ContentOver1000Chars_Returns400()
+    public async Task Post_ContentAt1000Chars_Returns400()
     {
-        var res = await PostRaw("Alice", new string('x', 1001), Alice);
+        var res = await PostRaw("Alice", new string('x', 1000), Alice);
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 

@@ -23,7 +23,7 @@ async function ensureOk(res: Response): Promise<void> {
     const body = await res.json()
     if (typeof body.detail === 'string') detail = body.detail
   } catch {
-    // non-JSON error body; keep default
+    // error body wasn't JSON — the default message will do
   }
   throw new ApiError(detail)
 }

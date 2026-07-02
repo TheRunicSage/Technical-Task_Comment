@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ApiError } from '../api'
 
-const MAX = 1000
+// brief says "under 1000 characters" — so 999 is the cap
+const MAX = 999
 
 interface Props {
   submitLabel: string

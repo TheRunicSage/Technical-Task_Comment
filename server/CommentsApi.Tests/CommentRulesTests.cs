@@ -24,15 +24,15 @@ public class CommentRulesTests
         => Assert.NotNull(CommentRules.NormalizeContent(raw, out _));
 
     [Fact]
-    public void NormalizeContent_Exactly1000Chars_IsValid()
+    public void NormalizeContent_999Chars_IsValid()
     {
-        Assert.Null(CommentRules.NormalizeContent(new string('a', 1000), out var content));
-        Assert.Equal(1000, content.Length);
+        Assert.Null(CommentRules.NormalizeContent(new string('a', 999), out var content));
+        Assert.Equal(999, content.Length);
     }
 
     [Fact]
-    public void NormalizeContent_1001Chars_ReturnsError()
-        => Assert.NotNull(CommentRules.NormalizeContent(new string('a', 1001), out _));
+    public void NormalizeContent_Exactly1000Chars_ReturnsError()
+        => Assert.NotNull(CommentRules.NormalizeContent(new string('a', 1000), out _));
 
     [Fact]
     public void NormalizeContent_TrimsWhitespace()
