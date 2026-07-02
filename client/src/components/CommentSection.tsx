@@ -13,10 +13,14 @@ export default function CommentSection() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [toast, setToast] = useState<string | null>(null)
   const knownIdsRef = useRef<Set<string> | null>(null)
+  const loadSeqRef = useRef(0)
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     try {
       const res = await fetchComments(getCurrentUser()?.token)
+      // a newer load finished first — this response is stale, drop it
+      if (seq !== loadSeqRef.current) return
       setComments(res.comments)
       // countdowns run on the server's clock, not the visitor's — remember the gap
       setServerOffset(Date.parse(res.serverNowUtc) - Date.now())
@@ -135,7 +139,7 @@ export default function CommentSection() {
         <CommentItem key={c.id} comment={c} user={user} serverOffset={serverOffset} onChanged={load} />
       ))}
       {toast && (
-        <div className="toast" onClick={() => setToast(null)}>
+        <div className="toast" role="status" onClick={() => setToast(null)}>
           {toast}
         </div>
       )}

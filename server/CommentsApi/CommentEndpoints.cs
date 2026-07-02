@@ -47,9 +47,10 @@ public static class CommentEndpoints
                 await response.Body.FlushAsync(ct);
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception) when (ct.IsCancellationRequested)
         {
-            // client went away — normal end of stream
+            // client went away — normal end of stream, even if it surfaced
+            // as an IO error from a write already in flight
         }
     }
 
