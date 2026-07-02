@@ -47,8 +47,9 @@ export default function CommentItem({ comment, user, serverOffset, onChanged, th
       await deleteComment(user.token, comment.id)
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Delete failed.')
+    } finally {
+      await onChanged()
     }
-    await onChanged()
   }
 
   return (

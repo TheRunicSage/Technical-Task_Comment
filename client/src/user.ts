@@ -9,7 +9,10 @@ export function getCurrentUser(): CurrentUser | null {
   const raw = localStorage.getItem(KEY)
   if (!raw) return null
   try {
-    return JSON.parse(raw) as CurrentUser
+    const parsed = JSON.parse(raw)
+    return typeof parsed?.name === 'string' && typeof parsed?.token === 'string'
+      ? (parsed as CurrentUser)
+      : null
   } catch {
     return null
   }

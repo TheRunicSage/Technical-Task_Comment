@@ -22,6 +22,8 @@ public class CommentsDb(DbContextOptions<CommentsDb> options) : DbContext(option
             e.Property(c => c.Content).HasMaxLength(CommentRules.MaxContentLength);
             e.Property(c => c.CreatedUtc).HasConversion(utc);
             e.Property(c => c.EditedUtc).HasConversion(utcNullable);
+            e.HasOne<Comment>().WithMany().HasForeignKey(c => c.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(c => new { c.ParentId, c.CreatedUtc });
         });
     }

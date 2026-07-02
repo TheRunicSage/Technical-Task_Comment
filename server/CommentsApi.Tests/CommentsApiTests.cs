@@ -280,6 +280,31 @@ public class CommentsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Post_ReplyToSoftDeletedParent_Returns400()
+    {
+        var root = await Post("Alice", "parent", Alice);
+        await Post("Bob", "child", Bob, root.Id);
+        await Delete(root.Id, Alice);
+        var res = await PostRaw("Bob", "late reply", Bob, root.Id);
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal("validation", await ErrorCode(res));
+    }
+
+    [Fact]
+    public async Task Delete_Reply_RemovesItFromThread()
+    {
+        var root = await Post("Alice", "parent", Alice);
+        var reply = await Post("Bob", "child", Bob, root.Id);
+        var res = await Delete(reply.Id, Bob);
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+
+        var listed = (await Get()).Comments;
+        Assert.Single(listed);
+        Assert.False(listed[0].IsDeleted);
+        Assert.Empty(listed[0].Replies!);
+    }
+
+    [Fact]
     public async Task Put_SoftDeletedComment_Returns404()
     {
         var root = await Post("Alice", "parent", Alice);
